@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP                #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE LambdaCase         #-}
 {-# LANGUAGE OverloadedStrings  #-}
@@ -221,7 +222,12 @@ parseLibComponents cabalPath pkgRoot ctx = do
     -- over compilers we are not asked about.  Under-reading a module list
     -- costs an absent symbol; over-reading one costs a file that
     -- 'loadModuleSources' drops when it is not on disk.
+#if MIN_VERSION_Cabal_syntax(3,18,0)
+    -- Cabal-syntax 3.18 dropped CondTree's constraint parameter.
+    flattenCondTree :: Monoid a => PD.CondTree ConfVar a -> a
+#else
     flattenCondTree :: Monoid a => PD.CondTree ConfVar c a -> a
+#endif
     flattenCondTree ct =
       mconcat (PD.condTreeData ct : concatMap branch (PD.condTreeComponents ct))
       where
