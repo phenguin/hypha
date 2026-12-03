@@ -70,6 +70,27 @@ jobs:
             --add-dir ${{ runner.temp }}
             --json-schema '{"type":"object","properties":{"body":{"type":"string","maxLength":60000}},"required":["body"],"additionalProperties":false}'
 
+      - name: Classify Claude failure without logging its output
+        if: failure() && steps.review.outcome == 'failure'
+        shell: bash
+        run: |
+          file="$RUNNER_TEMP/claude-execution-output.json"
+          if [[ ! -s "$file" ]]; then
+            echo 'No execution data available.'
+            exit 0
+          fi
+          jq -r '
+            [ .[] | select(.type == "result" or (.type == "assistant" and .error != null))
+              | .. | strings ] | join(" ") |
+            if test("rate.limit|usage limit|too many requests|\\b429\\b"; "i") then "rate or usage limit"
+            elif test("billing|credit balance|subscription"; "i") then "billing or subscription"
+            elif test("unauthorized|authentication|invalid.token|expired.token|oauth|\\b401\\b"; "i") then "authentication"
+            elif test("forbidden|permission denied|not authorized|\\b403\\b"; "i") then "access denied"
+            elif test("model.*(not found|not available|not supported)|not_found_error"; "i") then "model unavailable"
+            elif test("overloaded|server error|\\b(500|502|503|529)\\b"; "i") then "service error"
+            else "unknown" end | "Claude failure category: " + .
+          ' "$file" || echo 'Could not classify the execution data.'
+
   claude-review:
     needs: generate-review
     # A failed or empty generation must fail the publication check, not skip it.
